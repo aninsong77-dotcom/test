@@ -170,7 +170,8 @@ button:focus-visible{outline:3px solid var(--info);outline-offset:2px}
       </div>
     </div>
     <div class="rule">
-      <b>클러치 규칙</b> · <kbd>E</kbd><kbd>R</kbd> 두 개 누름 = 당김 · <b>하나만 누름 = 그 자리에서 유지</b> (반클러치 유지) · 둘 다 뗌 = 천천히 풀림<br>
+      <b>클러치 규칙</b> · <kbd>E</kbd>나 <kbd>R</kbd>을 누르면 당겨져요 (둘 다 눌러도 돼요) · 다 떼면 천천히 풀려요 · <b>풀리는 중에 하나만 누르면 그 자리에서 멈춰요</b> (반클러치 유지)<br>
+      멈출 때는 속도가 떨어지기 전에 클러치를 먼저 당기세요. 늦으면 시동이 꺼져요.<br>
       출발 순서: 키 켜기 → 스탠드 올리기 → 클러치 당기고 시동 → 1단 → 클러치를 천천히 풀다가 반클러치에서 멈추고 → 스로틀 살짝 → 클러치 마저 놓기
     </div>
     <div class="actions">
@@ -265,7 +266,7 @@ function freshState(){
 }
 st = freshState();
 window.gromDebug = () => st;
-window.gromTest = { step: dt => update(dt), keys: () => keys, setThrottle: v => { thRaw = v; } };
+window.gromTest = { step: dt => update(dt), keys: () => keys, setThrottle: v => { thRaw = v; }, brake: (f, r) => { mouseL = f; mouseR = r; } };
 
 /* ---------- 연습 과제 ---------- */
 const MISSIONS = [
@@ -363,6 +364,7 @@ function hornOff(){ if (snd && snd.horn) { snd.horn.a.stop(); snd.horn.b.stop();
 /* ---------- 입력 ---------- */
 const keys = new Set();
 let thRaw = 0, mouseL = false, mouseR = false, playing = false, paused = false, calibrating = false;
+let clutchMode = 'out', clutchPrev = 0;
 const GAME_KEYS = new Set(['KeyQ','KeyW','KeyE','KeyR','KeyT','KeyX','KeyC','KeyV','KeyB','KeyG','Space','Tab']);
 addEventListener('keydown', e => {
   if (!playing) return;
@@ -515,10 +517,15 @@ function update(dt){
     if (st.fallen <= 0) { st.stand = true; st.gear = 0; st.L = 0; thRaw = 0; toast('다시 일으켜 세웠어요. 중립에서 다시 시작하세요'); }
     return;
   }
-  // 클러치: 두 개 = 당김, 하나 = 유지, 없음 = 풀림
-  const e = keys.has('KeyE'), r = keys.has('KeyR');
-  if (e && r) st.L = Math.min(1, st.L + dt / 0.22);
-  else if (!e && !r) st.L = Math.max(0, st.L - dt / S.clutchRelease);
+  // 클러치: 놓인 레버에서 아무 키나 누르면 당김 · 풀리는 중에 하나만 누르면 그 자리 유지 · 둘 다 = 당김 · 없음 = 풀림
+  const cn = (keys.has('KeyE') ? 1 : 0) + (keys.has('KeyR') ? 1 : 0);
+  if (cn === 0) clutchMode = 'out';
+  else if (cn === 2) clutchMode = 'pull';
+  else if (clutchPrev === 0) clutchMode = st.L <= 0.05 ? 'pull' : 'hold';
+  else if (clutchPrev === 2) clutchMode = 'hold';
+  clutchPrev = cn;
+  if (clutchMode === 'pull') st.L = Math.min(1, st.L + dt / 0.22);
+  else if (clutchMode === 'out') st.L = Math.max(0, st.L - dt / S.clutchRelease);
   st.th = thRaw;
   st.thEff += (st.th - st.thEff) * Math.min(1, dt / 0.06);
   st.bf = mouseL ? Math.min(1, st.bf + dt / 1.0) : Math.max(0, st.bf - dt / 0.08);
@@ -832,6 +839,7 @@ function updateHud(){
   if (st.absOn > 0) b.push('<span class="badge amber">ABS 작동</span>');
   if (st.running && st.rpm > B.redline) b.push('<span class="badge">레드존</span>');
   if (st.running && st.gear && st.L > FZ[0] && st.L < FZ[1] && st.v < 6) b.push('<span class="badge amber">반클러치</span>');
+  if (st.running && st.gear && st.L < FZ[1] && st.rpm < 1350 && st.bf + st.br > 0.05 && st.v > 0.3) b.push('<span class="badge">클러치를 당기세요!</span>');
   if (st.lug) b.push('<span class="badge amber">엔진 덜덜 · 기어를 내리세요</span>');
   const html = b.join('');
   if (html !== lastBadges) { badgesEl.innerHTML = html; lastBadges = html; }
