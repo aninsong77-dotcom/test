@@ -1,0 +1,832 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>그롬 연습장</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700&family=Share+Tech+Mono&display=swap">
+<style>
+/* 레이아웃: 화면 전체 = 1인칭 핸들 시점 캔버스, 그 위에 반투명 계기 패널을 네 모서리에 띄움. 한 가지 어두운 계기판 톤으로 고정. */
+:root{
+  color-scheme:dark;
+  --ground:#0b0f15;
+  --panel:rgba(11,16,24,.80);
+  --panel-solid:#121925;
+  --line:rgba(214,226,240,.16);
+  --ink:#eef3f8;
+  --muted:#9fb0c4;
+  --clutch:#ffc44d;
+  --throttle:#6fe3a5;
+  --front:#ff6b62;
+  --rear:#ff9d5c;
+  --info:#79b8ff;
+  --display:"Black Han Sans","Noto Sans KR",system-ui,sans-serif;
+  --body:"Noto Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif;
+  --lcd:"Share Tech Mono",ui-monospace,Consolas,monospace;
+}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:var(--ground);color:var(--ink);overflow:hidden;font-family:var(--body);font-size:14px}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+.side{position:fixed;top:calc(14px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:10px;max-height:calc(100% - 230px);overflow:hidden}
+.side.l{left:calc(14px + env(safe-area-inset-left,0px))}
+.side.r{right:calc(14px + env(safe-area-inset-right,0px));align-items:flex-end}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;backdrop-filter:blur(3px)}
+#mission{width:300px}
+#mission h2{margin:0 0 8px;font:400 17px/1.2 var(--display);letter-spacing:.5px;color:var(--clutch)}
+#mission ol{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+#mission li{display:grid;grid-template-columns:20px 1fr;gap:6px;color:var(--muted);font-size:13px;line-height:1.45}
+#mission li .m{font-family:var(--lcd);font-size:13px;text-align:center;border-radius:4px;background:rgba(255,255,255,.06);height:19px}
+#mission li.now{color:var(--ink);font-weight:500}
+#mission li.now .m{background:var(--clutch);color:#1b1404}
+#mission li.done{color:#6f7d8e;text-decoration:line-through}
+#mission li.done .m{background:#24412f;color:var(--throttle)}
+#mission .hint{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);line-height:1.5}
+#counts{width:230px;font-size:13px}
+#counts h2{margin:0 0 6px;font:400 15px/1.2 var(--display);color:var(--ink)}
+#counts dl{margin:0;display:grid;grid-template-columns:1fr auto;gap:3px 10px}
+#counts dt{color:var(--muted)}
+#counts dd{margin:0;font-family:var(--lcd);font-size:15px;text-align:right;font-variant-numeric:tabular-nums}
+#counts dd.bad{color:var(--front)}
+#counts .odo{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);color:var(--muted);display:flex;justify-content:space-between}
+#counts .odo b{font-family:var(--lcd);font-weight:400;color:var(--ink)}
+#inputs{width:300px}
+.row{display:grid;grid-template-columns:72px 1fr 40px;align-items:center;gap:8px;margin:6px 0;font-size:13px}
+.row span{color:var(--muted)}
+.row em{font-style:normal;font-family:var(--lcd);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.bar{position:relative;height:13px;background:#232b38;border-radius:7px;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:7px;width:0}
+.zone{position:absolute;top:0;bottom:0;border-left:2px dashed var(--clutch);border-right:2px dashed var(--clutch);background:rgba(255,196,77,.16)}
+#inputs .note{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.45}
+#keys{width:270px;font-size:12.5px;line-height:1.85;color:var(--muted)}
+#keys b{color:var(--ink);font-weight:500}
+kbd{display:inline-block;min-width:22px;padding:0 5px;margin-right:3px;border-radius:4px;background:#e6ebf2;color:#10151d;font:500 11.5px/18px var(--body);text-align:center;box-shadow:0 2px 0 #8c96a6}
+kbd.m{background:#cfe6ff}
+#toast{position:fixed;left:50%;top:calc(90px + env(safe-area-inset-top,0px));transform:translateX(-50%);max-width:min(620px,90vw);padding:9px 18px;border-radius:22px;font-weight:700;font-size:16px;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none;background:var(--panel-solid);border:1px solid var(--line)}
+#toast.show{opacity:1}
+#toast.good{background:#173b28;border-color:var(--throttle);color:#c9f7dd}
+#toast.bad{background:#4a1a17;border-color:var(--front);color:#ffd9d6}
+#toast.warn{background:#4a3710;border-color:var(--clutch);color:#ffe7b0}
+#badges{position:fixed;left:50%;top:calc(140px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;gap:8px;pointer-events:none}
+.badge{padding:4px 12px;border-radius:14px;font-size:13px;font-weight:700;background:#4a1a17;border:1px solid var(--front);color:#ffd9d6}
+.badge.amber{background:#4a3710;border-color:var(--clutch);color:#ffe7b0}
+.overlay{position:fixed;inset:0;display:grid;place-items:center;background:rgba(6,9,14,.82);padding:max(16px,env(safe-area-inset-left,0px));overflow:auto}
+.card{width:min(860px,100%);background:var(--panel-solid);border:1px solid var(--line);border-radius:14px;padding:26px 28px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.card h1{margin:0;font:400 40px/1.1 var(--display);letter-spacing:1px;text-wrap:balance}
+.card h1 small{display:block;font:500 15px/1.5 var(--body);color:var(--muted);letter-spacing:0;margin-top:6px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:20px 0 16px}
+.col{background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.col h3{margin:0 0 8px;font-size:15px}
+.col ul{margin:0;padding:0;list-style:none;display:grid;gap:6px;font-size:13.5px;color:#cfd8e4}
+.rule{background:rgba(255,196,77,.08);border:1px solid rgba(255,196,77,.35);border-radius:10px;padding:12px 16px;font-size:13.5px;line-height:1.7;color:#f3e6c6}
+.rule b{color:var(--clutch)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
+button{font:700 16px var(--body);border-radius:10px;border:0;padding:12px 22px;cursor:pointer;background:var(--clutch);color:#1b1404}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:focus-visible{outline:3px solid var(--info);outline-offset:2px}
+.small{font-size:12.5px;color:var(--muted);line-height:1.6}
+.set{display:grid;grid-template-columns:150px 1fr 64px;gap:10px;align-items:center;margin:10px 0;font-size:14px}
+.set output{font-family:var(--lcd);text-align:right}
+.set input[type=range]{width:100%}
+.chk{display:flex;gap:8px;align-items:center;margin:10px 0;font-size:14px}
+@media (max-width:900px){#keys{display:none}#mission,#inputs{width:240px}}
+@media (max-height:760px){#mission .hint{display:none}}
+@media (max-width:640px){#counts,#inputs{display:none}}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="그롬 1인칭 주행 화면"></canvas>
+
+<div class="side l">
+<section class="panel" id="mission" aria-live="polite">
+  <h2>기본 연습</h2>
+  <ol id="mlist"></ol>
+  <div class="hint" id="mhint"></div>
+</section>
+<section class="panel" id="inputs">
+  <div class="row"><span>스로틀</span><div class="bar"><i id="b-th" style="background:var(--throttle)"></i></div><em id="v-th">0%</em></div>
+  <div class="row"><span>클러치</span><div class="bar"><div class="zone" id="zone"></div><i id="b-cl" style="background:var(--clutch)"></i></div><em id="v-cl">0%</em></div>
+  <div class="row"><span>앞브레이크</span><div class="bar"><i id="b-bf" style="background:var(--front)"></i></div><em id="v-bf">0%</em></div>
+  <div class="row"><span>뒷브레이크</span><div class="bar"><i id="b-br" style="background:var(--rear)"></i></div><em id="v-br">0%</em></div>
+  <div class="note">클러치 막대의 노란 점선 = 반클러치(동력이 붙기 시작하는) 구간</div>
+</section>
+</div>
+
+<div class="side r">
+<section class="panel" id="counts">
+  <h2>실수 기록</h2>
+  <dl>
+    <dt>시동 꺼짐</dt><dd id="c-stall">0</dd>
+    <dt>클러치 없이 변속</dt><dd id="c-noclutch">0</dd>
+    <dt>과회전</dt><dd id="c-overrev">0</dd>
+    <dt>신호 위반</dt><dd id="c-red">0</dd>
+    <dt>넘어짐</dt><dd id="c-fall">0</dd>
+  </dl>
+  <div class="odo"><span>주행 거리</span><b id="odo">0.00 km</b></div>
+</section>
+<section class="panel" id="keys">
+  <b>오른손 마우스</b><br>
+  몸쪽으로 당기기 = 스로틀 열기 · 밀기 = 닫기<br>
+  <kbd class="m">왼쪽 버튼</kbd>앞브레이크 <kbd class="m">오른쪽</kbd>뒷브레이크<br>
+  <kbd class="m">휠 클릭</kbd>시동 버튼 (또는 <kbd>T</kbd>)<br>
+  <b>왼손 키보드</b><br>
+  <kbd>E</kbd><kbd>R</kbd>클러치 · <kbd>Q</kbd>기어↑ <kbd>Z</kbd>기어↓ <kbd>W</kbd>중립<br>
+  <kbd>G</kbd>키 <kbd>B</kbd>스탠드 <kbd>X</kbd><kbd>C</kbd><kbd>V</kbd>깜빡이 <kbd>Space</kbd>경적<br>
+  <kbd>Esc</kbd>일시정지 · 설정
+</section>
+</div>
+
+
+
+<div id="toast" role="status"></div>
+<div id="badges"></div>
+
+<div class="overlay" id="startScreen">
+  <div class="card">
+    <h1>그롬 연습장<small>그롬 125 (5단) 출발 · 변속 · 정지 연습 · 1단계 테스트 도로</small></h1>
+    <div class="cols">
+      <div class="col">
+        <h3 style="color:var(--throttle)">오른손 = 마우스 (스로틀 · 브레이크)</h3>
+        <ul>
+          <li>마우스를 <b>몸쪽으로 당기면</b> 스로틀이 열려요 (손목을 뒤로 감는 방향)</li>
+          <li>앞으로 밀면 스로틀이 닫혀요. 끝까지 밀면 0%로 맞춰져요</li>
+          <li><kbd class="m">왼쪽 버튼</kbd> 앞브레이크 · <kbd class="m">오른쪽 버튼</kbd> 뒷브레이크 (누르는 동안 점점 세져요)</li>
+          <li><kbd class="m">휠 클릭</kbd> 시동 버튼</li>
+        </ul>
+      </div>
+      <div class="col">
+        <h3 style="color:var(--clutch)">왼손 = 키보드 (클러치 · 기어)</h3>
+        <ul>
+          <li><kbd>E</kbd><kbd>R</kbd> 클러치 레버 (중지 · 검지)</li>
+          <li><kbd>Q</kbd> 기어 올림 (발끝 올리기) · <kbd>Z</kbd> 기어 내림 (발끝 누르기)</li>
+          <li><kbd>W</kbd> 중립 찾기 (1단과 2단 사이 반 칸)</li>
+          <li><kbd>G</kbd> 키 ON/OFF · <kbd>B</kbd> 사이드스탠드 · <kbd>X</kbd><kbd>C</kbd><kbd>V</kbd> 깜빡이 · <kbd>Space</kbd> 경적</li>
+        </ul>
+      </div>
+    </div>
+    <div class="rule">
+      <b>클러치 규칙</b> · <kbd>E</kbd><kbd>R</kbd> 두 개 누름 = 당김 · <b>하나만 누름 = 그 자리에서 유지</b> (반클러치 유지) · 둘 다 뗌 = 천천히 풀림<br>
+      출발 순서: 키 켜기 → 스탠드 올리기 → 클러치 당기고 시동 → 1단 → 클러치를 천천히 풀다가 반클러치에서 멈추고 → 스로틀 살짝 → 클러치 마저 놓기
+    </div>
+    <div class="actions">
+      <button id="startBtn" type="button">시작하기</button>
+      <span class="small">누르면 마우스 커서가 화면에 고정돼요. <kbd>Esc</kbd>를 누르면 일시정지되고 설정을 바꿀 수 있어요. 엔진 소리가 나요.</span>
+    </div>
+    <p class="small" style="margin:14px 0 0">엔진 출력, 기어비, 무게는 공개 제원을 참고한 근사값이에요. 실제 주행 전 조작 순서와 타이밍을 익히는 용도예요.</p>
+  </div>
+</div>
+
+<div class="overlay" id="pauseScreen" hidden>
+  <div class="card" style="width:min(560px,100%)">
+    <h1 style="font-size:30px">일시정지</h1>
+    <div style="margin-top:14px">
+      <label class="set" for="s-sens"><span>스로틀 감도</span><input id="s-sens" type="range" min="120" max="600" step="10"><output id="o-sens"></output></label>
+      <p class="small" style="margin:-6px 0 6px">마우스를 이만큼(화면 픽셀) 당기면 스로틀이 100%가 돼요. 숫자가 작을수록 예민해요.</p>
+      <label class="set" for="s-rel"><span>클러치 풀리는 시간</span><input id="s-rel" type="range" min="0.4" max="2.5" step="0.1"><output id="o-rel"></output></label>
+      <label class="set" for="s-vol"><span>소리 크기</span><input id="s-vol" type="range" min="0" max="1" step="0.05"><output id="o-vol"></output></label>
+      <label class="chk" for="s-inv"><input id="s-inv" type="checkbox"> 마우스 방향 반대로 (앞으로 밀면 스로틀 열림)</label>
+      <label class="chk" for="s-abs"><input id="s-abs" type="checkbox"> 앞바퀴 ABS 켜기 (끄면 앞브레이크를 세게 잡을 때 넘어질 수 있어요)</label>
+    </div>
+    <div class="actions">
+      <button id="resumeBtn" type="button">계속하기</button>
+      <button id="resetBtn" class="ghost" type="button">처음부터 다시</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const cv = $('#view'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize(){ DPR = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR); ctx.setTransform(DPR,0,0,DPR,0,0); }
+addEventListener('resize', resize); resize();
+
+/* ---------- 설정 ---------- */
+const DEF = { sens: 260, invert: false, clutchRelease: 1.0, volume: 0.7, abs: true };
+const S = { ...DEF };
+try { Object.assign(S, JSON.parse(localStorage.getItem('grom-settings') || '{}')); } catch (e) {}
+function saveS(){ try { localStorage.setItem('grom-settings', JSON.stringify(S)); } catch (e) {} }
+
+/* ---------- 바이크 제원 (근사값) ---------- */
+const B = {
+  idle: 1500, stall: 650, redline: 8500, limiter: 9200,
+  gears: [0, 2.500, 1.550, 1.150, 0.923, 0.791],
+  primary: 3.35, final: 34/15, R: 0.245, m: 102 + 70, Ie: 0.012, capMax: 45
+};
+const G = 9.81;
+const TQ = [[0,5],[1500,7.6],[3000,9.0],[5500,10.8],[7250,10.0],[9000,7.2],[10000,5]];
+function torqueAt(rpm){
+  for (let i = 1; i < TQ.length; i++) if (rpm <= TQ[i][0]) { const [a,ta] = TQ[i-1], [b,tb] = TQ[i]; return ta + (tb-ta)*(rpm-a)/(b-a); }
+  return 5;
+}
+const clamp = (x,a,b) => Math.min(b, Math.max(a, x));
+const smooth = (e0,e1,x) => { const t = clamp((x-e0)/(e1-e0),0,1); return t*t*(3-2*t); };
+const capOf = L => B.capMax * Math.pow(1 - smooth(0.22, 0.72, L), 2);
+const FZ = (() => { let lo = null, hi = 0; for (let L = 0; L <= 1; L += 0.001) { const c = capOf(L); if (c <= 12 && lo === null) lo = L; if (c >= 0.8) hi = L; } return [lo, hi]; })();
+$('#zone').style.left = (FZ[0]*100) + '%';
+$('#zone').style.width = ((FZ[1]-FZ[0])*100) + '%';
+
+/* ---------- 신호등 (400m 간격) ---------- */
+const L0 = 250, LGAP = 400;
+const lights = new Map();
+function lightAt(i){
+  if (!lights.has(i)) lights.set(i, { z: L0 + i*LGAP, state: 'green', t: 0, stopTime: 0, praised: false, stays: i % 3 === 2 });
+  return lights.get(i);
+}
+
+/* ---------- 상태 ---------- */
+let st;
+function freshState(){
+  return { key:false, stand:true, running:false, cranking:0, rpm:0, gear:0, v:0, pos:0,
+    th:0, thEff:0, L:0, bf:0, br:0, rearLock:false, frontLock:0, absOn:0,
+    blink:0, blinkT:0, horn:false, fallen:0, overrevCd:0, launched:false, t:0,
+    counts:{ stall:0, noclutch:0, overrev:0, red:0, fall:0 } };
+}
+st = freshState();
+window.gromDebug = () => st;
+window.gromTest = { step: dt => update(dt), keys: () => keys, setThrottle: v => { thRaw = v; } };
+
+/* ---------- 연습 과제 ---------- */
+const MISSIONS = [
+  { t:'키 켜기', h:'<kbd>G</kbd>를 눌러 키를 켜세요. 계기판에 불이 들어와요.', ok:() => st.key },
+  { t:'사이드스탠드 올리기', h:'<kbd>B</kbd>로 스탠드를 올려요. 그롬은 기어가 들어간 채로 스탠드가 내려가 있으면 시동이 꺼져요.', ok:() => !st.stand },
+  { t:'시동 걸기', h:'중립(N)이거나 클러치를 당긴 상태(<kbd>E</kbd>+<kbd>R</kbd>)에서 <kbd class="m">휠 클릭</kbd>.', ok:() => st.running },
+  { t:'클러치 당기고 1단 넣기', h:'<kbd>E</kbd>+<kbd>R</kbd>로 클러치를 끝까지 당긴 채 <kbd>Z</kbd>를 눌러 1단.', ok:() => st.running && st.gear === 1 },
+  { t:'시동 안 꺼뜨리고 출발', h:'둘 다 떼서 클러치를 풀다가 노란 구간에서 하나만 눌러 유지 → 마우스를 살짝 당겨 스로틀 → 클러치 마저 놓기. 10km/h까지.', ok:() => st.running && st.v*3.6 >= 10 },
+  { t:'2단으로 변속', h:'스로틀을 닫고(마우스 밀기) → 클러치 당기고 → <kbd>Q</kbd> → 클러치 놓으며 스로틀.', ok:() => st.running && st.gear === 2 && st.L < FZ[0] },
+  { t:'3단 이상으로 30km/h', h:'같은 방법으로 3단까지 올리고 30km/h까지 가속해요.', ok:() => st.running && st.gear >= 3 && st.v*3.6 >= 30 },
+  { t:'빨간불 정지선 앞 정지', h:'노란불이 보이면 스로틀을 닫고 브레이크. 속도가 떨어지면 클러치를 당기고 기어를 1단까지 내리며 정지선 앞에 멈춰요. 시동은 유지!', ok:() => stopPraised },
+  { t:'정지 후 중립 넣기', h:'멈춘 상태에서 1단에서 <kbd>W</kbd>로 중립(N)을 찾아요. 계기판에 초록 N이 켜져요.', ok:() => st.running && st.gear === 0 && st.v < 0.1 && stopPraised }
+];
+let mIdx = 0, stopPraised = false, allDone = false;
+const mlist = $('#mlist');
+function renderMissions(){
+  mlist.innerHTML = MISSIONS.map((m,i) => `<li class="${i < mIdx ? 'done' : i === mIdx ? 'now' : ''}"><span class="m">${i < mIdx ? '✓' : i+1}</span><span>${m.t}</span></li>`).join('');
+  $('#mhint').innerHTML = allDone ? '기본 연습 완료! 이제 자유롭게 출발 · 변속 · 정지를 반복해 보세요. 신호등은 400m마다 있어요.' : MISSIONS[mIdx].h;
+}
+renderMissions();
+function checkMissions(){
+  if (allDone) return;
+  let changed = false;
+  while (mIdx < MISSIONS.length && MISSIONS[mIdx].ok()) { mIdx++; changed = true; }
+  if (mIdx >= MISSIONS.length) { allDone = true; toast('기본 연습 완료! 잘했어요', 'good', 3500); }
+  if (changed) renderMissions();
+}
+
+/* ---------- 알림 ---------- */
+const toastEl = $('#toast'); let toastTimer = 0;
+function toast(msg, kind = '', ms = 2600){
+  toastEl.textContent = msg; toastEl.className = 'show ' + kind;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.className = kind, ms);
+}
+
+/* ---------- 소리 ---------- */
+let AC = null, snd = null;
+function initAudio(){
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+  const master = AC.createGain(); master.gain.value = S.volume; master.connect(AC.destination);
+  const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500; lp.Q.value = 3;
+  const eg = AC.createGain(); eg.gain.value = 0;
+  const am = AC.createGain(); am.gain.value = 0.55;
+  const o1 = AC.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = 40;
+  const o2 = AC.createOscillator(); o2.type = 'square'; o2.frequency.value = 20;
+  const g2 = AC.createGain(); g2.gain.value = 0.3;
+  const lfo = AC.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 12;
+  const lfoG = AC.createGain(); lfoG.gain.value = 0.45;
+  o1.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(am); am.connect(eg); eg.connect(master);
+  lfo.connect(lfoG); lfoG.connect(am.gain);
+  // 스타터 모터
+  const so = AC.createOscillator(); so.type = 'sawtooth'; so.frequency.value = 160;
+  const sl = AC.createBiquadFilter(); sl.type = 'bandpass'; sl.frequency.value = 900;
+  const sg = AC.createGain(); sg.gain.value = 0;
+  so.connect(sl); sl.connect(sg); sg.connect(master);
+  // 타이어 끌림 (노이즈)
+  const buf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random()*2 - 1;
+  const nz = AC.createBufferSource(); nz.buffer = buf; nz.loop = true;
+  const nb = AC.createBiquadFilter(); nb.type = 'bandpass'; nb.frequency.value = 1800; nb.Q.value = 1.5;
+  const ng = AC.createGain(); ng.gain.value = 0;
+  nz.connect(nb); nb.connect(ng); ng.connect(master);
+  [o1,o2,lfo,so,nz].forEach(o => o.start());
+  snd = { master, lp, eg, o1, o2, lfo, sg, so, ng, horn:null };
+}
+function updateAudio(){
+  if (!snd) return;
+  const t = AC.currentTime, k = 0.03, rpm = st.rpm;
+  snd.master.gain.setTargetAtTime(paused ? 0 : S.volume, t, 0.05);
+  snd.o1.frequency.setTargetAtTime(Math.max(15, rpm/30), t, k);
+  snd.o2.frequency.setTargetAtTime(Math.max(8, rpm/60), t, k);
+  snd.lfo.frequency.setTargetAtTime(Math.max(2, rpm/120), t, k);
+  snd.lp.frequency.setTargetAtTime(260 + st.thEff*2400 + rpm*0.12, t, k);
+  const vol = st.running ? 0.16 + 0.26*st.thEff + rpm/9000*0.12 : (rpm > 60 ? Math.min(0.12, rpm/1500*0.12) : 0);
+  snd.eg.gain.setTargetAtTime(vol, t, 0.04);
+  snd.sg.gain.setTargetAtTime(st.cranking > 0 ? 0.12 : 0, t, 0.02);
+  snd.so.frequency.setTargetAtTime(140 + Math.sin(st.t*40)*20, t, 0.01);
+  snd.ng.gain.setTargetAtTime((st.rearLock || st.frontLock > 0) && st.v > 1 ? 0.18 : 0, t, 0.03);
+}
+function blip(freq, dur, type = 'square', vol = 0.08){
+  if (!snd) return;
+  const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, AC.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + dur);
+  o.connect(g); g.connect(snd.master); o.start(); o.stop(AC.currentTime + dur + 0.02);
+}
+function hornOn(){
+  if (!snd || snd.horn) return;
+  const g = AC.createGain(); g.gain.value = 0.07; g.connect(snd.master);
+  const a = AC.createOscillator(), b = AC.createOscillator(); a.type = b.type = 'square'; a.frequency.value = 420; b.frequency.value = 505;
+  a.connect(g); b.connect(g); a.start(); b.start(); snd.horn = { a, b, g };
+}
+function hornOff(){ if (snd && snd.horn) { snd.horn.a.stop(); snd.horn.b.stop(); snd.horn = null; } }
+
+/* ---------- 입력 ---------- */
+const keys = new Set();
+let thRaw = 0, mouseL = false, mouseR = false, playing = false, paused = false;
+const GAME_KEYS = new Set(['KeyQ','KeyW','KeyE','KeyR','KeyT','KeyZ','KeyX','KeyC','KeyV','KeyB','KeyG','Space','Tab']);
+addEventListener('keydown', e => {
+  if (!playing) return;
+  if (e.code === 'Escape') { if (!paused && !document.pointerLockElement) pause(); return; }
+  if (paused) return;
+  if (GAME_KEYS.has(e.code)) e.preventDefault();
+  keys.add(e.code);
+  if (e.repeat) return;
+  switch (e.code) {
+    case 'KeyQ': shift('up'); break;
+    case 'KeyZ': shift('down'); break;
+    case 'KeyW': shift('n'); break;
+    case 'KeyG': toggleKey(); break;
+    case 'KeyB': toggleStand(); break;
+    case 'KeyX': setBlink(-1); break;
+    case 'KeyC': setBlink(0); break;
+    case 'KeyV': setBlink(1); break;
+    case 'Space': st.horn = true; hornOn(); break;
+    case 'KeyT': pressStart(); break;
+  }
+});
+addEventListener('keyup', e => {
+  keys.delete(e.code);
+  if (e.code === 'Space') { st.horn = false; hornOff(); }
+});
+addEventListener('blur', () => { keys.clear(); mouseL = mouseR = false; hornOff(); });
+document.addEventListener('mousemove', e => {
+  if (!playing || paused) return;
+  const dy = (S.invert ? -1 : 1) * (e.movementY || 0);
+  thRaw = clamp(thRaw + dy / S.sens, 0, 1);
+});
+cv.addEventListener('mousedown', e => {
+  if (!playing || paused) return;
+  e.preventDefault();
+  if (!document.pointerLockElement) lockPointer();
+  if (e.button === 0) mouseL = true;
+  else if (e.button === 2) mouseR = true;
+  else if (e.button === 1) pressStart();
+});
+addEventListener('mouseup', e => { if (e.button === 0) mouseL = false; else if (e.button === 2) mouseR = false; });
+addEventListener('contextmenu', e => { if (playing) e.preventDefault(); });
+function lockPointer(){ try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement && playing && !paused) pause();
+});
+
+/* ---------- 조작 ---------- */
+function toggleKey(){
+  st.key = !st.key;
+  if (!st.key && st.running) { st.running = false; toast('키를 껐어요. 시동이 꺼졌어요'); }
+  else toast(st.key ? '키 ON · 계기판 점검 불이 들어왔어요' : '키 OFF');
+  blip(1200, 0.03, 'square', 0.04);
+}
+function toggleStand(){
+  if (st.stand) { st.stand = false; toast('사이드스탠드를 올렸어요'); }
+  else {
+    if (st.v > 0.5) { toast('달리는 중에는 스탠드를 내릴 수 없어요', 'warn'); return; }
+    st.stand = true; toast('사이드스탠드를 내렸어요');
+  }
+  blip(300, 0.06, 'triangle', 0.08);
+}
+function setBlink(d){ st.blink = d; st.blinkT = 0; blip(2000, 0.02, 'square', 0.03); }
+function pressStart(){
+  if (st.running) return;
+  if (!st.key) { toast('키를 먼저 켜세요 (G)', 'warn'); return; }
+  if (st.gear !== 0 && st.L < 0.85) { toast('시동은 중립(N)이거나 클러치를 끝까지 당긴 상태에서만 걸려요', 'warn'); return; }
+  if (st.gear !== 0 && st.stand) { toast('기어가 들어간 상태에서는 사이드스탠드를 올려야 시동이 걸려요', 'warn'); return; }
+  st.cranking = 1.2;
+}
+function shift(dir){
+  const g = st.gear; let ng = g;
+  if (dir === 'up') { if (g === 0) ng = 2; else if (g < 5) ng = g + 1; else { toast('5단이 가장 높은 기어예요'); return; } }
+  else if (dir === 'down') { if (g === 0 || g === 2) ng = 1; else if (g === 1) { toast('1단이 가장 낮은 기어예요'); return; } else ng = g - 1; }
+  else { if (g === 1 || g === 2) ng = 0; else if (g === 0) return; else { toast('중립(N)은 1단과 2단 사이에 있어요. 먼저 2단까지 내리세요', 'warn'); return; } }
+  if (st.running && st.L < 0.6 && ng !== 0 && (st.v > 0.8 || g === 0)) {
+    st.counts.noclutch++; toast('클러치 없이 변속했어요! 변속할 때는 클러치를 당기세요', 'bad');
+  }
+  st.gear = ng;
+  blip(ng === 0 ? 180 : 75, 0.09, 'sine', 0.25);
+}
+function fall(){
+  st.counts.fall++; st.fallen = 2.2; st.v = 0; st.running = false; st.cranking = 0;
+  toast('앞바퀴가 잠겨서 넘어졌어요! 앞브레이크는 서서히 잡으세요', 'bad', 3200);
+}
+
+/* ---------- 물리 (작은 시간 간격으로 쪼개서 계산) ---------- */
+function physics(dt){
+  const g = st.gear, ratio = g ? B.primary * B.gears[g] * B.final : 0;
+  let we = st.rpm * Math.PI / 30;
+  let Tcomb = 0;
+  if (st.running) {
+    const idleCtl = clamp(1.07 + (B.idle - st.rpm) * 0.004, 0, 3);
+    Tcomb = idleCtl + st.thEff * torqueAt(st.rpm);
+    if (st.rpm > B.limiter) Tcomb = 0;
+  }
+  const Tfr = st.rpm > 1 ? 0.5 + st.rpm*0.00018 + (1 - st.thEff)*st.rpm*0.0002 : 0;
+  const Tst = st.cranking > 0 ? 6 : 0;
+  let Tcl = 0;
+  if (g) {
+    const wc = (st.rearLock ? 0 : st.v / B.R) * ratio;
+    Tcl = capOf(st.L) * Math.tanh((we - wc) / 3);
+  }
+  we = Math.max(0, we + (Tcomb + Tst - Tfr - Tcl) / B.Ie * dt);
+  st.rpm = we * 30 / Math.PI;
+
+  // 브레이크와 접지
+  const v = st.v;
+  let Ff = st.bf * 1.1 * B.m * G, Fr = st.br * 0.6 * B.m * G;
+  const aEst = (Ff + Fr) / B.m;
+  const Nf = B.m * G * Math.min(1, 0.47 + 0.6 * aEst / G), Nr = B.m * G - Nf, mu = 0.95;
+  let fl = false;
+  if (v > 1 && Ff > mu * Nf) { if (S.abs) { Ff = 0.93 * mu * Nf; st.absOn = 0.3; } else { Ff = 0.7 * mu * Nf; fl = true; } }
+  st.rearLock = v > 1 && Fr > mu * Nr;
+  if (st.rearLock) Fr = 0.7 * mu * Nr;
+  st.frontLock = fl ? st.frontLock + dt : 0;
+
+  const Fdrive = g && !st.rearLock ? Tcl * ratio / B.R * 0.92 : 0;
+  const Froll = 0.015 * B.m * G, Fdrag = 0.27 * v * v;
+  if (v > 0.05) {
+    st.v = Math.max(0, v + (Fdrive - Froll - Fdrag - Ff - Fr) / B.m * dt);
+  } else {
+    const net = Fdrive - Froll - Ff - Fr;
+    st.v = net > 0 ? v + net / B.m * dt : 0;
+  }
+  st.pos += st.v * dt;
+}
+
+/* ---------- 매 프레임 ---------- */
+let lastStallReason = '';
+function update(dt){
+  st.t += dt;
+  if (st.fallen > 0) {
+    st.fallen -= dt; st.rpm = Math.max(0, st.rpm - dt*4000);
+    if (st.fallen <= 0) { st.stand = true; st.gear = 0; st.L = 0; thRaw = 0; toast('다시 일으켜 세웠어요. 중립에서 다시 시작하세요'); }
+    return;
+  }
+  // 클러치: 두 개 = 당김, 하나 = 유지, 없음 = 풀림
+  const e = keys.has('KeyE'), r = keys.has('KeyR');
+  if (e && r) st.L = Math.min(1, st.L + dt / 0.22);
+  else if (!e && !r) st.L = Math.max(0, st.L - dt / S.clutchRelease);
+  st.th = thRaw;
+  st.thEff += (st.th - st.thEff) * Math.min(1, dt / 0.06);
+  st.bf = mouseL ? Math.min(1, st.bf + dt / 1.0) : Math.max(0, st.bf - dt / 0.08);
+  st.br = mouseR ? Math.min(1, st.br + dt / 0.8) : Math.max(0, st.br - dt / 0.1);
+
+  const prevPos = st.pos;
+  const N = Math.max(1, Math.ceil(dt / 0.00025)), h = dt / N;
+  for (let i = 0; i < N; i++) physics(h);
+
+  if (st.cranking > 0) {
+    st.cranking -= dt;
+    if (st.rpm > 1100) { st.running = true; st.cranking = 0; toast('시동이 걸렸어요', 'good'); }
+    else if (st.cranking <= 0) toast('시동이 안 걸렸어요. 바퀴가 묶여 있지 않은지 확인하고 다시 눌러요', 'warn');
+  }
+  if (st.running && !st.key) st.running = false;
+  if (st.running && st.stand && st.gear !== 0) {
+    st.running = false; toast('사이드스탠드가 내려간 채 기어가 들어가서 시동이 꺼졌어요 (안전장치)', 'warn', 3200);
+  }
+  // 시동 꺼짐 판정
+  if (st.running && st.rpm < B.stall) {
+    st.running = false; st.counts.stall++;
+    let why = 'RPM이 너무 떨어졌어요';
+    if (st.gear && st.v < 3 && st.L < FZ[1] && st.br + st.bf < 0.2) why = '클러치를 너무 빨리 놓았어요. 노란 구간에서 잠깐 멈추세요';
+    else if (st.gear && st.L < FZ[1] && st.br + st.bf >= 0.2) why = '멈출 때 클러치를 안 당겼어요';
+    else if (st.gear >= 2 && st.v < 4) why = '기어가 너무 높아요. 출발은 1단으로';
+    lastStallReason = why;
+    toast('시동 꺼짐! ' + why, 'bad', 3400);
+  }
+  // 과회전
+  st.overrevCd -= dt;
+  if (st.rpm > B.limiter + 400 && st.overrevCd <= 0) {
+    st.counts.overrev++; st.overrevCd = 2.5;
+    toast('과회전! 속도에 비해 기어를 너무 낮게 내렸어요', 'bad');
+  }
+  if (st.frontLock > 0.45 && st.v > 3) fall();
+  if (st.absOn > 0) st.absOn -= dt;
+  if (st.blink) { st.blinkT += dt; if (st.blinkT > 0.4) { st.blinkT = 0; blip(st.blink > 0 ? 2300 : 2100, 0.015, 'square', 0.03); } }
+
+  // 신호등
+  const iNear = Math.max(0, Math.floor((st.pos - L0) / LGAP) - 1);
+  for (let i = iNear; i < iNear + 3; i++) {
+    const L = lightAt(i), dz = L.z - st.pos;
+    L.t += dt;
+    if (L.state === 'green' && !L.stays && dz < 70 && dz > 10 && st.v > 3) { L.state = 'yellow'; L.t = 0; }
+    else if (L.state === 'yellow' && L.t > 3) { L.state = 'red'; L.t = 0; }
+    else if (L.state === 'red') {
+      if (st.v < 0.1 && dz > -1 && dz < 25) L.stopTime += dt;
+      if (L.stopTime > 3 || L.t > 25 || dz < -30) { L.state = 'green'; L.t = 0; }
+      if (st.v < 0.1 && dz > 0.5 && dz < 12 && !L.praised) {
+        if (st.running) { L.praised = true; stopPraised = true; toast('정지선 앞에서 잘 멈췄어요! 초록불을 기다려요', 'good'); }
+      }
+    }
+    if (prevPos < L.z && st.pos >= L.z && L.state === 'red') { st.counts.red++; toast('빨간불에 정지선을 넘었어요!', 'bad'); }
+  }
+  checkMissions();
+}
+
+/* ---------- 그리기 ---------- */
+function hash(n){ const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+const mix = (a,b,t) => `rgb(${Math.round(a[0]+(b[0]-a[0])*t)},${Math.round(a[1]+(b[1]-a[1])*t)},${Math.round(a[2]+(b[2]-a[2])*t)})`;
+const HAZE = [196,214,228];
+const camH = 1.32, camX = 5.25;
+function isIntersection(wz){ if (wz < L0) return false; const r = (wz - L0) % LGAP; return r > 1.5 && r < 18; }
+
+function draw(){
+  const hy = Math.round(H * 0.43), f = H * 0.95;
+  const shake = st.running ? Math.sin(st.t * st.rpm / 60 * 0.5) * (0.4 + st.thEff) * 0.6 : 0;
+  ctx.save(); ctx.translate(0, shake);
+  // 하늘
+  const sky = ctx.createLinearGradient(0, 0, 0, hy);
+  sky.addColorStop(0, '#6ea6dc'); sky.addColorStop(1, '#cfe1ef');
+  ctx.fillStyle = sky; ctx.fillRect(0, -10, W, hy + 12);
+  // 먼 산 (남양주 쪽 산 느낌)
+  ctx.fillStyle = '#93ab9f';
+  ctx.beginPath(); ctx.moveTo(0, hy);
+  for (let x = 0; x <= W; x += W/14) ctx.lineTo(x, hy - (18 + 34*hash(Math.floor(x/(W/14)) + 3)) * H/720);
+  ctx.lineTo(W, hy); ctx.fill();
+  ctx.fillStyle = '#7f9a8a';
+  ctx.beginPath(); ctx.moveTo(0, hy);
+  for (let x = 0; x <= W; x += W/22) ctx.lineTo(x, hy - (6 + 16*hash(Math.floor(x/(W/22)) + 40)) * H/720);
+  ctx.lineTo(W, hy); ctx.fill();
+
+  // 땅과 도로 (줄 단위 원근)
+  const px = (X, z) => W/2 + (X - camX) * f / z;
+  for (let y = H + 4; y > hy; y -= 2) {
+    const z = camH * f / (y - hy);
+    if (z > 700) { ctx.fillStyle = mix([150,160,150], HAZE, 1); ctx.fillRect(0, y - 2, W, 2); continue; }
+    const wz = z + st.pos, fog = Math.min(1, z / 420);
+    const band = Math.floor(wz / 5) % 2;
+    const inter = isIntersection(wz);
+    ctx.fillStyle = mix(band ? [122,138,108] : [116,132,102], HAZE, fog); ctx.fillRect(0, y - 2, W, 2);
+    if (inter) { ctx.fillStyle = mix([84,88,96], HAZE, fog); ctx.fillRect(0, y - 2, W, 2); continue; }
+    // 인도
+    ctx.fillStyle = mix(band ? [176,170,160] : [168,162,152], HAZE, fog);
+    ctx.fillRect(px(-11, z), y - 2, px(11, z) - px(-11, z), 2);
+    // 차도
+    ctx.fillStyle = mix(band ? [86,90,98] : [80,84,92], HAZE, fog);
+    ctx.fillRect(px(-7.2, z), y - 2, px(7.2, z) - px(-7.2, z), 2);
+    // 차선
+    const lw = (X, w, col) => { const a = px(X - w/2, z), b = px(X + w/2, z); ctx.fillStyle = col; ctx.fillRect(a, y - 2, Math.max(1, b - a), 2); };
+    const yel = mix([236,196,72], HAZE, fog), wht = mix([240,240,236], HAZE, fog);
+    lw(-0.13, 0.12, yel); lw(0.13, 0.12, yel);
+    if ((wz % 12) < 5) { lw(3.5, 0.14, wht); lw(-3.5, 0.14, wht); }
+    lw(7.0, 0.15, wht); lw(-7.0, 0.15, wht);
+  }
+
+  // 물체 (멀리서부터)
+  const items = [];
+  const z0 = Math.floor(st.pos / 25) * 25;
+  for (let wz = z0 + 375; wz >= z0 - 25; wz -= 25) {
+    for (const side of [-1, 1]) {
+      const id = wz / 25 * 2 + (side > 0 ? 1 : 0);
+      if (isIntersection(wz) || isIntersection(wz + 18) || isIntersection(wz - 4)) continue;
+      items.push({ kind: 'bld', wz, side, id });
+    }
+  }
+  for (let wz = Math.floor(st.pos / 30) * 30 + 360; wz >= st.pos - 30; wz -= 30) {
+    if (!isIntersection(wz)) { items.push({ kind: 'lamp', wz, side: 1 }); items.push({ kind: 'lamp', wz: wz + 15, side: -1 }); }
+  }
+  for (let wz = Math.floor(st.pos / 12) * 12 + 360; wz >= st.pos - 12; wz -= 12) {
+    if (!isIntersection(wz) && hash(wz) > 0.35) items.push({ kind: 'tree', wz, side: hash(wz + 9) > 0.5 ? 1 : -1 });
+  }
+  const iStart = Math.max(0, Math.floor((st.pos - L0) / LGAP));
+  for (let i = iStart; i < iStart + 2; i++) items.push({ kind: 'light', wz: L0 + i * LGAP, L: lightAt(i) });
+  items.sort((a, b) => b.wz - a.wz);
+  for (const it of items) drawItem(it, hy, f, px);
+
+  ctx.restore();
+  drawCockpit();
+}
+
+function quad(pts, col){ ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i+1]); ctx.closePath(); ctx.fill(); }
+const PALETTE = [[201,186,166],[176,190,202],[214,206,192],[160,178,190],[196,203,212],[186,170,158],[214,196,170]];
+
+function drawItem(it, hy, f, px){
+  const yOf = (hgt, z) => hy + (camH - hgt) * f / z;
+  if (it.kind === 'bld') {
+    const r = hash(it.id), r2 = hash(it.id + 77);
+    const x1 = it.side * (12 + r2 * 4), depth = 14 + r * 8, hgt = 7 + Math.floor(r * 7) * 3.2 * (r2 > 0.3 ? 1 : 0.5);
+    let za = it.wz - st.pos, zb = za + depth;
+    if (zb < 2) return; za = Math.max(za, 2);
+    const fog = Math.min(1, za / 420), base = PALETTE[Math.floor(r * PALETTE.length)];
+    const shadeSide = base.map(c => c * 0.82);
+    quad([px(x1, za), yOf(0, za), px(x1, za), yOf(hgt, za), px(x1, zb), yOf(hgt, zb), px(x1, zb), yOf(0, zb)], mix(shadeSide, HAZE, fog));
+    // 창문 줄
+    const floors = Math.max(1, Math.floor(hgt / 3.2));
+    for (let k = 0; k < floors; k++) {
+      const h1 = 1.0 + k * 3.2, h2 = h1 + 1.3;
+      if (h2 > hgt - 0.4) break;
+      quad([px(x1, za), yOf(h1, za), px(x1, za), yOf(h2, za), px(x1, zb), yOf(h2, zb), px(x1, zb), yOf(h1, zb)], mix([120,140,158], HAZE, fog));
+    }
+    // 앞면
+    const x2 = x1 + it.side * 12;
+    quad([px(x1, za), yOf(0, za), px(x1, za), yOf(hgt, za), px(x2, za), yOf(hgt, za), px(x2, za), yOf(0, za)], mix(base, HAZE, fog));
+    if (za < 60 && hgt > 8) {
+      ctx.fillStyle = mix([42,92,140], HAZE, fog);
+      const a = px(x1, za), b = px(x1 + it.side * 7, za);
+      ctx.fillRect(Math.min(a, b), yOf(3.6, za), Math.abs(b - a), Math.max(2, yOf(2.6, za) - yOf(3.6, za)));
+    }
+  } else if (it.kind === 'lamp') {
+    const z = it.wz - st.pos; if (z < 1.5) return;
+    const x = it.side * 7.8, fog = Math.min(1, z / 420);
+    ctx.strokeStyle = mix([70,74,80], HAZE, fog); ctx.lineWidth = Math.max(1, 0.18 * f / z);
+    ctx.beginPath(); ctx.moveTo(px(x, z), yOf(0, z)); ctx.lineTo(px(x, z), yOf(8, z)); ctx.lineTo(px(x - it.side * 1.8, z), yOf(8.3, z)); ctx.stroke();
+    ctx.fillStyle = mix([235,235,220], HAZE, fog); ctx.fillRect(px(x - it.side * 1.8, z) - 0.4*f/z, yOf(8.3, z), 0.8*f/z, Math.max(1, 0.25*f/z));
+  } else if (it.kind === 'tree') {
+    const z = it.wz - st.pos; if (z < 1.5) return;
+    const x = it.side * 9.2, fog = Math.min(1, z / 420), s = f / z;
+    ctx.fillStyle = mix([96,78,60], HAZE, fog); ctx.fillRect(px(x, z) - 0.12*s, yOf(2.2, z), 0.24*s, 2.2*s);
+    ctx.fillStyle = mix(hash(it.wz) > 0.6 ? [86,128,82] : [72,116,74], HAZE, fog);
+    ctx.beginPath(); ctx.ellipse(px(x, z), yOf(3.2, z), 1.5*s, 1.7*s, 0, 0, Math.PI*2); ctx.fill();
+  } else if (it.kind === 'light') {
+    const L = it.L, zl = L.z - st.pos;
+    // 정지선 + 횡단보도
+    const strip = (zA, zB, xA, xB, col) => { if (zB < 1.2) return; zA = Math.max(zA, 1.2); quad([px(xA, zA), yOf(0, zA), px(xB, zA), yOf(0, zA), px(xB, zB), yOf(0, zB), px(xA, zB), yOf(0, zB)], col); };
+    const fog = Math.min(1, Math.max(0, zl) / 420);
+    strip(zl - 0.5, zl, 0.25, 7.0, mix([240,240,236], HAZE, fog));
+    for (let x = -6.8; x < 7; x += 1.0) strip(zl + 2, zl + 6, x, x + 0.5, mix([232,232,228], HAZE, fog));
+    // 신호등 (교차로 건너편)
+    const z = zl + 16; if (z < 2) return;
+    const s = f / z, poleX = 7.8;
+    ctx.strokeStyle = mix([60,64,70], HAZE, fog); ctx.lineWidth = Math.max(1.5, 0.25*s);
+    ctx.beginPath(); ctx.moveTo(px(poleX, z), yOf(0, z)); ctx.lineTo(px(poleX, z), yOf(6, z)); ctx.lineTo(px(1.2, z), yOf(6, z)); ctx.stroke();
+    const bx = px(2.0, z), by = yOf(6.0, z), bw = 2.6*s, bh = 0.62*s;
+    ctx.fillStyle = '#1c1f24'; ctx.fillRect(bx, by, bw, bh);
+    const lamps = [['red','#ff4a3d'],['yellow','#ffc233'],['left','#1f3a26'],['green','#39d98a']];
+    lamps.forEach(([k, on], i) => {
+      ctx.fillStyle = L.state === k ? on : '#2b2f36';
+      ctx.beginPath(); ctx.arc(bx + bw * (i + 0.5) / 4, by + bh / 2, bh * 0.36, 0, Math.PI*2); ctx.fill();
+      if (L.state === k) { ctx.fillStyle = on + '55'; ctx.beginPath(); ctx.arc(bx + bw * (i + 0.5) / 4, by + bh / 2, bh * 0.62, 0, Math.PI*2); ctx.fill(); }
+    });
+  }
+}
+
+function drawCockpit(){
+  const k = Math.min(W / 1280, H / 720), cx = W / 2, by = H;
+  ctx.save();
+  // 헤드 · 탱크
+  ctx.fillStyle = '#16191e';
+  ctx.beginPath(); ctx.moveTo(cx - 520*k, by); ctx.quadraticCurveTo(cx - 300*k, by - 120*k, cx, by - 125*k); ctx.quadraticCurveTo(cx + 300*k, by - 120*k, cx + 520*k, by); ctx.fill();
+  // 거울
+  for (const s of [-1, 1]) {
+    ctx.strokeStyle = '#202328'; ctx.lineWidth = 7*k;
+    ctx.beginPath(); ctx.moveTo(cx + s*330*k, by - 125*k); ctx.lineTo(cx + s*390*k, by - 250*k); ctx.stroke();
+    ctx.fillStyle = '#202328'; ctx.beginPath(); ctx.ellipse(cx + s*400*k, by - 268*k, 66*k, 40*k, s*0.12, 0, Math.PI*2); ctx.fill();
+    const mg = ctx.createLinearGradient(0, by - 300*k, 0, by - 236*k); mg.addColorStop(0, '#8fb6d8'); mg.addColorStop(0.55, '#b7c7d3'); mg.addColorStop(0.56, '#6a7078'); mg.addColorStop(1, '#5a6068');
+    ctx.fillStyle = mg; ctx.beginPath(); ctx.ellipse(cx + s*400*k, by - 268*k, 57*k, 32*k, s*0.12, 0, Math.PI*2); ctx.fill();
+  }
+  // 핸들바
+  ctx.strokeStyle = '#5a6069'; ctx.lineWidth = 24*k; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(cx - 560*k, by - 70*k); ctx.quadraticCurveTo(cx, by - 150*k, cx + 560*k, by - 70*k); ctx.stroke();
+  // 그립
+  ctx.lineWidth = 44*k; ctx.strokeStyle = '#0f1012';
+  ctx.beginPath(); ctx.moveTo(cx - 640*k, by - 52*k); ctx.lineTo(cx - 470*k, by - 86*k); ctx.stroke();
+  ctx.strokeStyle = st.th > 0.02 ? '#11281b' : '#0f1012';
+  ctx.beginPath(); ctx.moveTo(cx + 470*k, by - 86*k); ctx.lineTo(cx + 640*k, by - 52*k); ctx.stroke();
+  // 스로틀 회전 표시
+  ctx.strokeStyle = '#6fe3a5'; ctx.lineWidth = 3*k; ctx.lineCap = 'butt';
+  const tm = -14 + st.th * 30;
+  ctx.beginPath(); ctx.moveTo(cx + 520*k, by - (76 - tm)*k - 14*k); ctx.lineTo(cx + 520*k, by - (76 - tm)*k + 2*k); ctx.stroke();
+  // 스위치 박스
+  ctx.fillStyle = '#25282d';
+  ctx.fillRect(cx - 470*k, by - 118*k, 46*k, 40*k); ctx.fillRect(cx + 424*k, by - 118*k, 46*k, 40*k);
+  // 레버
+  const lever = (s, amt, col) => {
+    const pxv = cx + s*440*k, pyv = by - 112*k;
+    const ang0 = s > 0 ? -0.16 : Math.PI + 0.16, ang = ang0 + (s > 0 ? 1 : -1) * amt * 0.22;
+    ctx.strokeStyle = '#c3c9d1'; ctx.lineWidth = 11*k; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(pxv, pyv); ctx.lineTo(pxv + Math.cos(ang)*210*k, pyv + Math.sin(ang)*210*k); ctx.stroke();
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(pxv, pyv, 8*k, 0, Math.PI*2); ctx.fill();
+  };
+  lever(-1, st.L, '#ffc44d');
+  lever(1, st.bf, '#ff6b62');
+  ctx.restore();
+  drawDash(k, cx, by);
+}
+
+function rr(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function drawDash(k, cx, by){
+  const w = 300*k, h = 150*k, x = cx - w/2, y = by - 175*k;
+  ctx.fillStyle = '#0c0d0f'; rr(x - 10*k, y - 10*k, w + 20*k, h + 20*k, 26*k); ctx.fill();
+  const on = st.key;
+  const g = ctx.createRadialGradient(cx, y + h*0.4, 10, cx, y + h*0.4, w*0.7);
+  g.addColorStop(0, on ? '#22343a' : '#121619'); g.addColorStop(1, on ? '#0c1517' : '#0a0c0e');
+  ctx.fillStyle = g; rr(x, y, w, h, 18*k); ctx.fill();
+  if (!on) { ctx.fillStyle = '#3a4247'; ctx.font = `${13*k}px ${getComputedStyle(document.documentElement).getPropertyValue('--body')}`; ctx.textAlign = 'center'; ctx.fillText('키 OFF', cx, y + h/2 + 4*k); return; }
+  // RPM 막대 (0~10000)
+  const segs = 20;
+  for (let i = 0; i < segs; i++) {
+    const rpmAt = (i + 1) * 500, lit = st.rpm >= rpmAt - 250;
+    const col = rpmAt > B.redline ? (lit ? '#ff5a4f' : '#3a2224') : rpmAt > 7000 ? (lit ? '#ffc44d' : '#3a3322') : (lit ? '#6ee7c8' : '#1f3236');
+    ctx.fillStyle = col;
+    const sx = x + 16*k + i * (w - 32*k) / segs, sh = (8 + i * 0.6) * k;
+    ctx.fillRect(sx, y + 34*k - sh, (w - 32*k) / segs - 2*k, sh);
+  }
+  ctx.textAlign = 'left'; ctx.fillStyle = '#7fd9c0'; ctx.font = `${10*k}px "Share Tech Mono",monospace`;
+  ctx.fillText('x1000 r/min', x + 16*k, y + 48*k);
+  ctx.textAlign = 'right'; ctx.fillText((st.rpm/1000).toFixed(1), x + w - 16*k, y + 48*k);
+  // 속도
+  ctx.textAlign = 'center'; ctx.fillStyle = '#e8fff8'; ctx.font = `${52*k}px "Share Tech Mono",monospace`;
+  ctx.fillText(String(Math.round(st.v * 3.6)), cx - 18*k, y + 112*k);
+  ctx.font = `${11*k}px "Share Tech Mono",monospace`; ctx.fillStyle = '#8fd8c4'; ctx.fillText('km/h', cx - 18*k, y + 130*k);
+  // 기어
+  const gx = x + w - 66*k, gy = y + 60*k;
+  ctx.strokeStyle = '#3a6'; ctx.lineWidth = 1.5*k; rr(gx, gy, 50*k, 66*k, 6*k); ctx.stroke();
+  ctx.fillStyle = '#9fc'; ctx.font = `${9*k}px "Share Tech Mono",monospace`; ctx.fillText('GEAR', gx + 25*k, gy + 13*k);
+  ctx.fillStyle = st.gear ? '#ffc44d' : '#39d98a'; ctx.font = `${42*k}px "Share Tech Mono",monospace`;
+  ctx.fillText(st.gear ? String(st.gear) : 'N', gx + 25*k, gy + 54*k);
+  // 표시등
+  const lamp = (lx, txt, col, lit) => { ctx.fillStyle = lit ? col : '#1d2528'; ctx.beginPath(); ctx.arc(lx, y + 134*k, 7*k, 0, Math.PI*2); ctx.fill(); ctx.fillStyle = lit ? '#081008' : '#3b474b'; ctx.font = `${8*k}px "Share Tech Mono",monospace`; ctx.fillText(txt, lx, y + 137*k); };
+  const blinkOn = st.blink && st.blinkT < 0.2;
+  lamp(x + 24*k, '◀', '#39d98a', st.blink < 0 && blinkOn);
+  lamp(x + 44*k, 'N', '#39d98a', st.gear === 0);
+  lamp(x + 64*k, '!', '#ffb020', !st.running);
+  lamp(x + 84*k, 'S', '#ff5a4f', st.stand);
+  lamp(x + w - 24*k, '▶', '#39d98a', st.blink > 0 && blinkOn);
+}
+
+/* ---------- 계기 패널 갱신 ---------- */
+const el = id => document.getElementById(id);
+const bars = { th: [el('b-th'), el('v-th')], cl: [el('b-cl'), el('v-cl')], bf: [el('b-bf'), el('v-bf')], br: [el('b-br'), el('v-br')] };
+const cnt = { stall: el('c-stall'), noclutch: el('c-noclutch'), overrev: el('c-overrev'), red: el('c-red'), fall: el('c-fall') };
+const badgesEl = el('badges'); let lastBadges = '';
+function updateHud(){
+  const set = (b, v) => { b[0].style.width = (v*100).toFixed(1) + '%'; b[1].textContent = Math.round(v*100) + '%'; };
+  set(bars.th, st.th); set(bars.cl, st.L); set(bars.bf, st.bf); set(bars.br, st.br);
+  for (const k in cnt) { const n = st.counts[k]; if (cnt[k].textContent !== String(n)) { cnt[k].textContent = n; cnt[k].classList.toggle('bad', n > 0); } }
+  el('odo').textContent = (st.pos / 1000).toFixed(2) + ' km';
+  const b = [];
+  if (st.rearLock && st.v > 1) b.push('<span class="badge">뒷바퀴 잠김</span>');
+  if (st.frontLock > 0) b.push('<span class="badge">앞바퀴 잠김!</span>');
+  if (st.absOn > 0) b.push('<span class="badge amber">ABS 작동</span>');
+  if (st.running && st.rpm > B.redline) b.push('<span class="badge">레드존</span>');
+  if (st.running && st.gear && st.L > FZ[0] && st.L < FZ[1] && st.v < 6) b.push('<span class="badge amber">반클러치</span>');
+  const html = b.join('');
+  if (html !== lastBadges) { badgesEl.innerHTML = html; lastBadges = html; }
+}
+
+/* ---------- 시작 · 일시정지 ---------- */
+const startScreen = el('startScreen'), pauseScreen = el('pauseScreen');
+function bindSetting(id, key, fmt, num = true){
+  const inp = el('s-' + id), out = el('o-' + id);
+  if (inp.type === 'checkbox') { inp.checked = !!S[key]; inp.addEventListener('change', () => { S[key] = inp.checked; saveS(); }); return; }
+  inp.value = S[key]; if (out) out.textContent = fmt(S[key]);
+  inp.addEventListener('input', () => { S[key] = num ? parseFloat(inp.value) : inp.value; if (out) out.textContent = fmt(S[key]); saveS(); });
+}
+bindSetting('sens', 'sens', v => v + 'px');
+bindSetting('rel', 'clutchRelease', v => v.toFixed(1) + '초');
+bindSetting('vol', 'volume', v => Math.round(v*100) + '%');
+bindSetting('inv', 'invert');
+bindSetting('abs', 'abs');
+
+function begin(){
+  startScreen.hidden = true; playing = true; paused = false;
+  initAudio(); lockPointer();
+  toast('G를 눌러 키를 켜는 것부터 시작해요', '', 3000);
+}
+function pause(){
+  paused = true; pauseScreen.hidden = false;
+  keys.clear(); mouseL = mouseR = false; hornOff();
+}
+function resume(){
+  pauseScreen.hidden = true; paused = false;
+  initAudio(); lockPointer();
+}
+el('startBtn').addEventListener('click', begin);
+el('resumeBtn').addEventListener('click', resume);
+el('resetBtn').addEventListener('click', () => {
+  st = freshState(); thRaw = 0; lights.clear(); mIdx = 0; stopPraised = false; allDone = false; renderMissions(); resume();
+});
+
+/* ---------- 루프 ---------- */
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (playing && !paused) update(dt);
+  draw(); updateHud(); updateAudio();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
