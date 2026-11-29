@@ -110,7 +110,7 @@ button:focus-visible{outline:3px solid var(--info);outline-offset:2px}
   <div class="row"><span>클러치</span><div class="bar"><div class="zone" id="zone"></div><i id="b-cl" style="background:var(--clutch)"></i></div><em id="v-cl">0%</em></div>
   <div class="row"><span>앞브레이크</span><div class="bar"><i id="b-bf" style="background:var(--front)"></i></div><em id="v-bf">0%</em></div>
   <div class="row"><span>뒷브레이크</span><div class="bar"><i id="b-br" style="background:var(--rear)"></i></div><em id="v-br">0%</em></div>
-  <div class="note">마우스를 몸쪽으로 당기면 스로틀이 열리고, 앞으로 밀면 닫혀서 엔진 브레이크로 속도가 줄어요.<br>클러치 막대의 노란 점선 = 반클러치(동력이 붙기 시작하는) 구간</div>
+  <div class="note">휠을 몸쪽으로 굴리거나 마우스를 몸쪽으로 당기면 스로틀이 열리고, 반대로 하면 닫혀서 엔진 브레이크로 속도가 줄어요.<br>클러치 막대의 노란 점선 = 반클러치(동력이 붙기 시작하는) 구간</div>
 </section>
 </div>
 
@@ -129,7 +129,8 @@ button:focus-visible{outline:3px solid var(--info);outline-offset:2px}
 </section>
 <section class="panel" id="keys">
   <b>오른손 마우스</b><br>
-  몸쪽으로 당기기 = 스로틀 열기 · 밀기 = 닫기<br>
+  휠 몸쪽으로 굴리기 / 마우스 당기기 = 스로틀 열기<br>
+  휠 앞으로 굴리기 / 마우스 밀기 = 스로틀 닫기<br>
   <kbd class="m">왼쪽 버튼</kbd>앞브레이크 <kbd class="m">오른쪽</kbd>뒷브레이크<br>
   <kbd class="m">휠 클릭</kbd>시동 버튼 (또는 <kbd>T</kbd>)<br>
   <b>왼손 키보드</b><br>
@@ -152,8 +153,8 @@ button:focus-visible{outline:3px solid var(--info);outline-offset:2px}
       <div class="col">
         <h3 style="color:var(--throttle)">오른손 = 마우스 (스로틀 · 브레이크)</h3>
         <ul>
-          <li>마우스를 <b>몸쪽으로 당기면</b> 스로틀이 열려요 (손목을 뒤로 감는 방향)</li>
-          <li>앞으로 밀면 스로틀이 닫혀요. 끝까지 밀면 0%로 맞춰져요</li>
+          <li><b>휠을 몸쪽으로 굴리면</b> 스로틀이 열려요 (그립을 감는 느낌). 앞으로 굴리면 닫혀요</li>
+          <li>마우스 몸통을 <b>몸쪽으로 당겨도</b> 열리고, 앞으로 밀면 닫혀요. 둘 중 편한 걸 쓰세요</li>
           <li><kbd class="m">왼쪽 버튼</kbd> 앞브레이크 · <kbd class="m">오른쪽 버튼</kbd> 뒷브레이크 (누르는 동안 점점 세져요)</li>
           <li><kbd class="m">휠 클릭</kbd> 시동 버튼</li>
         </ul>
@@ -184,6 +185,7 @@ button:focus-visible{outline:3px solid var(--info);outline-offset:2px}
   <div class="card" style="width:min(560px,100%)">
     <h1 style="font-size:30px">일시정지</h1>
     <div style="margin-top:14px">
+      <label class="set" for="s-wheel"><span>휠 한 칸당 스로틀</span><input id="s-wheel" type="range" min="0.02" max="0.2" step="0.01"><output id="o-wheel"></output></label>
       <label class="set" for="s-sens"><span>스로틀 감도</span><input id="s-sens" type="range" min="120" max="600" step="10"><output id="o-sens"></output></label>
       <p class="small" style="margin:-6px 0 6px">마우스를 이만큼(화면 픽셀) 당기면 스로틀이 100%가 돼요. 숫자가 작을수록 예민해요.</p>
       <label class="set" for="s-rel"><span>클러치 풀리는 시간</span><input id="s-rel" type="range" min="0.4" max="2.5" step="0.1"><output id="o-rel"></output></label>
@@ -208,7 +210,7 @@ function resize(){ DPR = Math.min(window.devicePixelRatio || 1, 2); W = innerWid
 addEventListener('resize', resize); resize();
 
 /* ---------- 설정 ---------- */
-const DEF = { sens: 180, invert: false, clutchRelease: 1.0, volume: 0.7, abs: true };
+const DEF = { wheel: 0.06, sens: 180, invert: false, clutchRelease: 1.0, volume: 0.7, abs: true };
 const S = { ...DEF };
 try { Object.assign(S, JSON.parse(localStorage.getItem('grom-settings') || '{}')); } catch (e) {}
 function saveS(){ try { localStorage.setItem('grom-settings', JSON.stringify(S)); } catch (e) {} }
@@ -249,7 +251,7 @@ function freshState(){
   return { key:false, stand:true, running:false, cranking:0, rpm:0, gear:0, v:0, pos:0,
     th:0, thEff:0, L:0, bf:0, br:0, rearLock:false, frontLock:0, absOn:0,
     blink:0, blinkT:0, horn:false, fallen:0, overrevCd:0, launched:false, t:0,
-    accS:0, launchFlag:false, lug:false,
+    accS:0, launchFlag:false, lug:false, stuckT:0,
     counts:{ stall:0, launch:0, noclutch:0, overrev:0, red:0, fall:0 } };
 }
 st = freshState();
@@ -377,6 +379,14 @@ addEventListener('keyup', e => {
   if (e.code === 'Space') { st.horn = false; hornOff(); }
 });
 addEventListener('blur', () => { keys.clear(); mouseL = mouseR = false; hornOff(); });
+// 휠: 몸쪽으로 굴리기(아래로 스크롤) = 스로틀 열기. 한 칸씩 끊어서 움직여요.
+addEventListener('wheel', e => {
+  if (!playing) return;
+  e.preventDefault();
+  if (paused) return;
+  const notches = e.deltaMode === 1 ? e.deltaY / 3 : e.deltaMode === 2 ? e.deltaY * 3 : e.deltaY / 100;
+  thRaw = clamp(thRaw + (S.invert ? -1 : 1) * notches * S.wheel, 0, 1);
+}, { passive: false });
 document.addEventListener('mousemove', e => {
   if (!playing || paused) return;
   const dy = (S.invert ? -1 : 1) * (e.movementY || 0);
@@ -552,6 +562,18 @@ function update(dt){
       }
     }
     if (prevPos < L.z && st.pos >= L.z && L.state === 'red') { st.counts.red++; toast('빨간불에 정지선을 넘었어요!', 'bad'); }
+  }
+  // 스로틀을 열었는데 안 나갈 때 이유 알려주기
+  if (st.th > 0.15 && st.v < 0.3) st.stuckT += dt; else st.stuckT = 0;
+  if (st.stuckT > 1.5) {
+    st.stuckT = -4;
+    let why = '';
+    if (!st.key) why = '키가 꺼져 있어요. G를 눌러 키를 켜세요';
+    else if (!st.running) why = '시동이 꺼져 있어요. 클러치를 당기거나 중립에서 휠 클릭(또는 T)';
+    else if (st.gear === 0) why = '기어가 중립(N)이에요. 클러치(E+R)를 당기고 Q로 1단을 넣으세요';
+    else if (st.L > FZ[1]) why = '클러치를 당기고 있어요. E·R에서 손을 떼서 클러치를 풀어야 나가요';
+    else if (st.bf + st.br > 0.1) why = '브레이크를 잡고 있어요';
+    if (why) toast('안 나가는 이유: ' + why, 'warn', 4000);
   }
   checkMissions();
 }
@@ -806,6 +828,7 @@ function bindSetting(id, key, fmt, num = true){
   inp.value = S[key]; if (out) out.textContent = fmt(S[key]);
   inp.addEventListener('input', () => { S[key] = num ? parseFloat(inp.value) : inp.value; if (out) out.textContent = fmt(S[key]); saveS(); });
 }
+bindSetting('wheel', 'wheel', v => Math.round(v*100) + '%');
 bindSetting('sens', 'sens', v => v + 'px');
 bindSetting('rel', 'clutchRelease', v => v.toFixed(1) + '초');
 bindSetting('vol', 'volume', v => Math.round(v*100) + '%');
