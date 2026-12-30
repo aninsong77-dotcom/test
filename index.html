@@ -130,7 +130,7 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 .s:hover{cursor:pointer;text-decoration:underline dotted var(--muted)}
 .s.now{background:var(--mark);color:var(--mark-ink)}
 .s.read{color:var(--done)}
-.s.start{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent);padding-left:4px}
+.s.start{background:var(--accent-soft);border-radius:2px}
 .cite{color:var(--muted)}
 .strip .cite{text-decoration:line-through;opacity:.6}
 .pair{display:grid;gap:2px;margin-bottom:8px}
@@ -2087,9 +2087,12 @@ $("doc").addEventListener("mousemove", e => {
   wordHlAt(el, e.clientX, e.clientY);
 });
 $("doc").addEventListener("mouseleave", clearWordHl);
-// 고른 문장 안을 누르면(휴대폰) 문장 고르기를 풀지 않고 그 말의 짝을 칠한다
+// 고른 문장 안을 손가락·펜으로 누르면(휴대폰) 문장 고르기를 풀지 않고 그 말의 짝을 칠한다.
+// 마우스는 올리기만 해도 짝이 보이니, 누르면 예전처럼 문장 고르기가 풀린다.
+let lastPointer = "mouse";
+$("doc").addEventListener("pointerdown", e => { lastPointer = e.pointerType || "mouse"; }, true);
 $("doc").addEventListener("click", e => {
-  if (pinI === null || e.target.closest?.(".term, .memo-note, button")) return;
+  if (lastPointer === "mouse" || pinI === null || e.target.closest?.(".term, .memo-note, button")) return;
   const el = e.target.closest?.(".s, .t");
   if (!el || String(el.dataset.i ?? el.dataset.t) !== pinI || !alignFor(+pinI)) return;
   if (wordHlAt(el, e.clientX, e.clientY)){ e.stopPropagation(); e.preventDefault(); }
